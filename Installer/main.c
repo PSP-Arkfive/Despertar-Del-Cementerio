@@ -1255,15 +1255,6 @@ int app_main()
         ErrorExit(1000, "Error 0x%08X loading/starting pspdecrypt.prx.\n", mod);
     }
 
-    if (get_registry_value("/CONFIG/SYSTEM/XMB/THEME", "custom_theme_mode", &theme))
-    {    
-        if (theme != 0)
-        {
-        	ErrorExit(1000, "Your psp has a custom theme set.\n"
-        					"Turn the theme off before running this program.\n");
-        }
-    }
-
     memset(flash_table, 0, sizeof(flash_table));
     memset(flash_table_size, 0, sizeof(flash_table_size));
 
