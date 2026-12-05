@@ -12,6 +12,7 @@
 #include <psppower.h>
 #include <pspreg.h>
 
+#include <systemctrl.h>
 #include <systemctrl_ark.h>
 #include <cfwmacros.h>
 #include <libpsardumper.h>
@@ -620,7 +621,7 @@ static void Extract661Modules()
         ErrorExit(1000, "Error reading " UPDATER_VER_STR " updater header.\n");
     }
 
-    if (go) {
+    if (go && kuKernelGetModel() != PSP_GO) {
         vlfGuiRemoveProgressBar(progress_bar);
         vlfGuiRemoveText(progress_text);
         SetStatus("GO Firmware Found. If you do not want\nto create DCARK for the GO\ndelete/rename 661GO.PBP first!");
