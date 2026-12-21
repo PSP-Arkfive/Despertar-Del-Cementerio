@@ -56,7 +56,7 @@ resources:
 	curl --fail --location --silent --show-error "$(LIBS_URL)" -o "$(LIBS_ARCHIVE)"
 	unzip -o "$(LIBS_ARCHIVE)" -d "$(LIBS_DIR)"
 	curl --fail --location --silent --show-error "$(TIMEMACHINE_URL)" -o "$(TIMEMACHINE_ARCHIVE)"
-	unzip -p "$(TIMEMACHINE_ARCHIVE)" PSP/GAME/TimeMachine/TM.PKG > "$(TIMEMACHINE_PACKAGE)"
+	unzip -p "$(TIMEMACHINE_ARCHIVE)" TimeMachine/TM.PKG > "$(TIMEMACHINE_PACKAGE)"
 
 btcnf:
 	$(PYTHON) $(BUILDTOOLS)/btcnf.py build btcnf/pspbtcnf_dc.txt
