@@ -8,6 +8,8 @@
 #include <psprtc.h>
 #include <psputils.h>
 #include <pspwlan.h>
+#include <psploadcore.h>
+#include <psploadcore.h>
 #include <systemctrl.h>
 #include <kubridge.h>
 #include <stdlib.h>
@@ -37,9 +39,28 @@ int mactext;
 int regiontext;
 int macrandom;
 int selectedregion;
+static int region_page;
+static int region_create_flow;
 
 SceUID mac_thid = -1;
 u8 macaddress[6];
+
+static u32 GetSelectedRegionCode(void)
+{
+    switch (selectedregion)
+    {
+        case 0: return 5;  // Europe
+        case 1: return 3;  // Japan
+        case 2: return 4;  // America
+        case 3: return 6;  // Korea
+        case 4: return 7;  // United Kingdom
+        case 5: return 8;  // Latin America
+        case 6: return 9;  // Oceania/Australia
+        case 7: return 10; // China/Hong Kong
+        case 8: return 12; // Russia
+        default: return 5;
+    }
+}
 void *waiticon;
 char error_msg[256];
 
@@ -47,6 +68,7 @@ char error_msg[256];
 void SelectRegionPage(int nextpage);
 void MacPage();
 void PreCreateIdsPage();
+int OnBackToNOFromIT(int enter);
 
 static int LoadRegeneration()
 {    
@@ -64,58 +86,6 @@ static int LoadRegeneration()
     return 0;
 }
 
-static int OnNextPage(int page)
-{
-    if (page == 1)
-    {
-        selectedregion = vlfGuiCentralMenuSelection();
-        vlfGuiRemoveText(selectreg_text);
-        vlfGuiCancelBottomDialog();
-        vlfGuiCancelCentralMenu();
-        MacPage();
-    }
-    else if (page == 2)
-    {
-        if (mac_thid < 0)
-        {		
-        	vlfGuiRemoveText(macskip_text);
-        	vlfGuiRemoveText(mactext);
-        	vlfGuiCancelBottomDialog();
-        	vlfGuiCancelCentralMenu();
-        	vlfGuiCancelNextPageControl();
-        	PreCreateIdsPage();
-        }
-    }
-    
-    return VLF_EV_RET_NOTHING;
-}
-
-static int OnPreviousPage(int page)
-{
-    if (page == 0)
-    {
-        if (mac_thid < 0)
-        {
-        	vlfGuiRemoveText(mactext);
-        	vlfGuiRemoveText(macskip_text);
-        	vlfGuiCancelBottomDialog();
-        	vlfGuiCancelCentralMenu();
-        	vlfGuiCancelPreviousPageControl();
-        	SelectRegionPage(1);
-        }
-    }
-
-    else if (page == 1)
-    {
-        vlfGuiRemoveText(regiontext);
-        vlfGuiRemoveText(mactext);
-        vlfGuiCancelCentralMenu();
-        vlfGuiCancelBottomDialog();
-        MacPage();
-    }
-
-    return VLF_EV_RET_NOTHING;
-}
 
 int AddWaitIcon(void *param)
 {
@@ -199,7 +169,7 @@ int VerifyCertificates(u8 *buf)
     int i;
     int res;
 
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < 0x20; i++)
     {
         res = dcIdStorageReadLeaf(0x100+i, buf+(i*0x200));
         if (res < 0)
@@ -207,6 +177,18 @@ int VerifyCertificates(u8 *buf)
         	res = dcIdStorageReadLeaf(0x120+i, buf+(i*0x200));
         	if (res < 0)
         		return res;
+        }
+
+        u8 mirror[0x200];
+        res = dcIdStorageReadLeaf(0x120+i, mirror);
+        if (res < 0)
+        {
+            return res;
+        }
+
+        if (memcmp(buf+(i*0x200), mirror, 0x200) != 0)
+        {
+            return (0xD0000000 | (0x100+i));
         }
     }
 
@@ -220,6 +202,44 @@ int VerifyCertificates(u8 *buf)
         {
         	return (0xC0000000 | (i << 24) | res);
         }		
+    }
+
+    return 0;
+}
+
+static int RegenerationIndexContainsLeaf(IdsIndex *index, int n, u16 leaf)
+{
+    int i;
+
+    for (i = 0; i < n; i++)
+    {
+        if (leaf >= index[i].keyfirst && leaf <= index[i].keyend)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int Preflight03gRegeneration(IdsIndex *index, int n)
+{
+    u16 leaf;
+
+    for (leaf = 0x100; leaf <= 0x11F; leaf++)
+    {
+        if (!RegenerationIndexContainsLeaf(index, n, leaf))
+        {
+            return leaf;
+        }
+    }
+
+    for (leaf = 0x120; leaf <= 0x13F; leaf++)
+    {
+        if (!RegenerationIndexContainsLeaf(index, n, leaf))
+        {
+            return leaf;
+        }
     }
 
     return 0;
@@ -249,24 +269,30 @@ int idscreate_thread(SceSize args, void *argp)
 
     dcGetHardwareInfo(&tachyon, &baryon, &pommel, &mb, &fuseid, NULL, NULL);
     
-    if (selectedregion == 0)
-    {
-        region = 5;
-    }
-    else if (selectedregion == 1)
-    {
-        region = 3;
-    }
-    else
-    {
-        region = 4;
-    }
+    region = GetSelectedRegionCode();
 
     dcSetCancelMode(1);    
 
-    if (idsRegenerationSetup(tachyon, baryon, pommel, mb, fuseid, region, setparam) < 0)
+    res = idsRegenerationSetup(tachyon, baryon, pommel, mb, fuseid, region, setparam);
+    if (res < 0)
     {
-        IdsCreateError("Error in idsRegenerationSetup.");
+        IdsCreateError("idsRegenerationSetup failed (0x%08X): tachyon=0x%08X baryon=0x%08X pommel=0x%08X mb=0x%08X region=%d",
+            res, tachyon, baryon, pommel, mb, region);
+    }
+
+    index = (IdsIndex *)big_buffer;
+    if (idsRegenerationGetIndex(index, &n) < 0)
+    {
+        IdsCreateError("Unsupported motherboard.");
+    }
+
+    if (kuKernelGetModel() == 2)
+    {
+        res = Preflight03gRegeneration(index, n);
+        if (res != 0)
+        {
+            IdsCreateError("03g preflight failed: leaf 0x%04X is missing from the regeneration index.", res);
+        }
     }
 
     sceKernelDelayThread(2300000);
@@ -289,13 +315,6 @@ int idscreate_thread(SceSize args, void *argp)
 
     SetStatus("Creating idstorage index...");
     sceKernelDelayThread(500000);
-    
-    index = (IdsIndex *)big_buffer;
-
-    if (idsRegenerationGetIndex(index, &n) < 0)
-    {
-        IdsCreateError("Error in idsRegenerationGetIndex.");
-    }
 
     for (i = 0; i < n; i++)
     {
@@ -669,6 +688,18 @@ int idscreate_thread(SceSize args, void *argp)
 
 int OnBeginCreateIDS(int enter)
 {
+    if (!enter)
+    {
+        vlfGuiCancelBottomDialog();
+        vlfGuiCancelCentralMenu();
+        vlfGuiRemoveText(regiontext);
+        regiontext = -1;
+        vlfGuiRemoveText(mactext);
+        mactext = -1;
+        MacPage();
+        return VLF_EV_RET_REMOVE_HANDLERS;
+    }
+
     if (enter)
     {
         if (vlfGuiMessageDialog("This operation will delete your current idstorage and create a new one.\n"
@@ -708,7 +739,13 @@ void PreCreateIdsPage()
     {
         "Europe",
         "Japan",
-        "America"		
+        "America",
+        "Korea",
+        "United Kingdom",
+        "Latin America",
+        "Oceania/Australia",
+        "China/Hong Kong",
+        "Russia"
     };
 
     char *items[] =
@@ -750,7 +787,7 @@ void PreCreateIdsPage()
     mactext = vlfGuiAddTextF(100, 110, "MAC address: %02X:%02X:%02X:%02X:%02X:%02X %s", macaddress[0], macaddress[1], macaddress[2], macaddress[3], macaddress[4], macaddress[5], (macrandom) ? "(random)" : "");
     
     vlfGuiCentralMenu(1, items, 0, NULL, 0, 24);
-    vlfGuiBottomDialog(-1, VLF_DI_ENTER, 1, 0, VLF_DEFAULT, OnBeginCreateIDS);
+    vlfGuiBottomDialog(VLF_DI_BACK, VLF_DI_ENTER, 1, 0, VLF_DEFAULT, OnBeginCreateIDS);
 }
 
 int OnMacErrorSwitch(void *param)
@@ -771,6 +808,16 @@ int OnUpdateMacAddress(void *param)
 {
     macrandom = 0;
     vlfGuiSetTextF(mactext, "MAC address: %02X:%02X:%02X:%02X:%02X:%02X", macaddress[0], macaddress[1], macaddress[2], macaddress[3], macaddress[4], macaddress[5]);
+
+    vlfGuiRemoveText(macskip_text);
+    vlfGuiRemoveText(mactext);
+    macskip_text = -1;
+    mactext = -1;
+    vlfGuiCancelBottomDialog();
+    vlfGuiCancelCentralMenu();
+    vlfGuiCancelNextPageControl();
+    vlfGuiCancelPreviousPageControl();
+    PreCreateIdsPage();
 
     return VLF_EV_RET_REMOVE_HANDLERS;
 }
@@ -847,11 +894,40 @@ int OnGetMac(int enter)
     return VLF_EV_RET_NOTHING;
 }
 
+static int OnMacRightPage(int page)
+{
+    if (page == 1)
+        OnGetMac(1);
+    return VLF_EV_RET_NOTHING;
+}
+
+int OnMacSelection(int sel)
+{
+    if (sel == 0)
+    {
+        OnGetMac(1);
+    }
+    else
+    {
+        macrandom = 1;
+        vlfGuiRemoveText(macskip_text);
+        vlfGuiRemoveText(mactext);
+        macskip_text = -1;
+        mactext = -1;
+        vlfGuiCancelBottomDialog();
+        vlfGuiCancelCentralMenu();
+        vlfGuiCancelNextPageControl();
+        PreCreateIdsPage();
+    }
+    return VLF_EV_RET_NOTHING;
+}
+
 void MacPage()
 {
     char *items[] =
     {
-        "Get Real MAC"
+        "Get Real MAC",
+        "Use Random MAC"
     };
 
     macskip_text = vlfGuiAddText(240, 80, "Skip this step to generate a random MAC");
@@ -866,10 +942,9 @@ void MacPage()
         mactext = vlfGuiAddTextF(74, 180, "MAC address: %02X:%02X:%02X:%02X:%02X:%02X", macaddress[0], macaddress[1], macaddress[2], macaddress[3], macaddress[4], macaddress[5]);
     }
 
-    vlfGuiCentralMenu(1, items, 0, NULL, 0, -8);
-    vlfGuiBottomDialog(-1, VLF_DI_ENTER, 1, 0, VLF_DEFAULT, OnGetMac);
-    vlfGuiNextPageControl(OnNextPage);
-    vlfGuiPreviousPageControl(OnPreviousPage);
+    vlfGuiCentralMenu(2, items, 0, OnMacSelection, 0, -8);
+    vlfGuiBottomDialog(-1, VLF_DI_ENTER, 1, 0, VLF_DEFAULT, NULL);
+    vlfGuiNextPageControl(OnMacRightPage);
 }
 
 int OnChangeRegionExitMessage(void *param)
@@ -914,18 +989,7 @@ int changereg_thread(SceSize args, void *argp)
 
     dcGetHardwareInfo(&tachyon, &baryon, &pommel, &mb, &fuseid, NULL, NULL);
     
-    if (selectedregion == 0)
-    {
-        region = 5;
-    }
-    else if (selectedregion == 1)
-    {
-        region = 3;
-    }
-    else
-    {
-        region = 4;
-    }
+    region = GetSelectedRegionCode();
 
     dcSetCancelMode(1);    
 
@@ -979,7 +1043,19 @@ int SelectRegionBD(int enter)
 {
     if (enter)
     {
-        selectedregion = vlfGuiCentralMenuSelection();
+        selectedregion = region_page * 5 + vlfGuiCentralMenuSelection();
+
+        if (region_create_flow)
+        {
+            vlfGuiRemoveText(selectreg_text);
+            selectreg_text = -1;
+            vlfGuiCancelBottomDialog();
+            vlfGuiCancelCentralMenu();
+            vlfGuiCancelNextPageControl();
+            vlfGuiCancelPreviousPageControl();
+            MacPage();
+            return VLF_EV_RET_REMOVE_HANDLERS;
+        }
         
         if (vlfGuiMessageDialog("After this operation, your current PSN original games will stop working until you download/buy them again, and your PSP will be identified by PS3 and PC as a new device.\n\n"
         						"Do you want to continue?", VLF_MD_TYPE_NORMAL | VLF_MD_BUTTONS_YESNO | VLF_MD_INITIAL_CURSOR_NO) != VLF_MD_YES)
@@ -998,8 +1074,16 @@ int SelectRegionBD(int enter)
     else
     {
         vlfGuiRemoveText(selectreg_text);
+        selectreg_text = -1;
         vlfGuiCancelCentralMenu();
         vlfGuiCancelBottomDialog();
+
+        if (region_page == 1)
+        {
+            region_page = 0;
+            SelectRegionPage(region_create_flow);
+            return VLF_EV_RET_NOTHING;
+        }
 
         if (lastids_sel == 0)
         	vlfGuiCancelNextPageControl();
@@ -1010,24 +1094,64 @@ int SelectRegionBD(int enter)
     return VLF_EV_RET_NOTHING;
 }
 
+static int OnRegionNextPage(int page)
+{
+    if (region_page == 0)
+    {
+        vlfGuiRemoveText(selectreg_text);
+        selectreg_text = -1;
+        vlfGuiCancelBottomDialog();
+        vlfGuiCancelCentralMenu();
+        vlfGuiCancelNextPageControl();
+        region_page = 1;
+        SelectRegionPage(region_create_flow);
+    }
+    return VLF_EV_RET_NOTHING;
+}
+
+static int OnRegionPreviousPage(int page)
+{
+    if (region_page == 1)
+    {
+        vlfGuiRemoveText(selectreg_text);
+        selectreg_text = -1;
+        vlfGuiCancelBottomDialog();
+        vlfGuiCancelCentralMenu();
+        vlfGuiCancelPreviousPageControl();
+        region_page = 0;
+        SelectRegionPage(region_create_flow);
+    }
+    return VLF_EV_RET_NOTHING;
+}
+
 void SelectRegionPage(int nextpage)
 {
-    char *items[] =
-    {
-        "Europe",
-        "Japan",
-        "America"		
-    };
+    region_create_flow = nextpage;
+    if (region_page != 0 && region_page != 1)
+        region_page = 0;
+    char *page1[] = {"Europe", "Japan", "America", "Korea", "United Kingdom"};
+    char *page2[] = {"Latin America", "Oceania/Australia", "China/Hong Kong", "Russia"};
 
     selectreg_text = vlfGuiAddText(240, 60, "Select a region.");
     vlfGuiSetTextAlignment(selectreg_text, VLF_ALIGNMENT_CENTER);
 
-    vlfGuiCentralMenu(3, items, selectedregion, NULL, 0, -6);
-    vlfGuiBottomDialog(VLF_DI_BACK, (nextpage) ? -1 : VLF_DI_ENTER, 1, 0, VLF_DEFAULT, SelectRegionBD);
-
-    if (nextpage)
+    if (region_page == 0)
     {
-        vlfGuiNextPageControl(OnNextPage);
+        vlfGuiCentralMenu(5, page1, selectedregion < 5 ? selectedregion : 0, NULL, 0, -6);
+    }
+    else
+    {
+        vlfGuiCentralMenu(4, page2, selectedregion >= 5 ? selectedregion - 5 : 0, NULL, 0, -6);
+    }
+    vlfGuiBottomDialog(VLF_DI_BACK, VLF_DI_ENTER, 1, 0, VLF_DEFAULT, SelectRegionBD);
+
+    if (region_page == 0)
+    {
+        vlfGuiNextPageControl(OnRegionNextPage);
+    }
+    else
+    {
+        vlfGuiPreviousPageControl(OnRegionPreviousPage);
     }
 }
 
@@ -1138,6 +1262,272 @@ void FixMac()
     }    
 }
 
+int IdStorageDumpComplete(void *param)
+{
+    vlfGuiRemoveProgressBar(progress_bar);
+    vlfGuiRemoveText(progress_text);
+    progress_bar = -1;
+    progress_text = -1;
+
+    vlfGuiRemoveText(status);
+    status = vlfGuiAddText(240, 100, "IdStorage dump complete.");
+    vlfGuiSetTextAlignment(status, VLF_ALIGNMENT_CENTER);
+
+    vlfGuiBottomDialog(VLF_DI_BACK, -1, 1, 0, VLF_DEFAULT, OnBackToNOFromIT);
+
+    return VLF_EV_RET_REMOVE_HANDLERS;
+}
+
+int IdStorageRestoreComplete(void *param)
+{
+    vlfGuiRemoveProgressBar(progress_bar);
+    vlfGuiRemoveText(progress_text);
+    progress_bar = -1;
+    progress_text = -1;
+
+    vlfGuiRemoveText(status);
+    status = vlfGuiAddText(240, 100, "IdStorage leaves restored.");
+    vlfGuiSetTextAlignment(status, VLF_ALIGNMENT_CENTER);
+
+    vlfGuiBottomDialog(VLF_DI_BACK, -1, 1, 0, VLF_DEFAULT, OnBackToNOFromIT);
+
+    dcSetCancelMode(0);
+
+    return VLF_EV_RET_REMOVE_HANDLERS;
+}
+
+int restoreidstorage_thread(SceSize args, void *argp)
+{
+    SceUID dd, fd;
+    SceIoDirent dir;
+    u16 leaf;
+    u8 buf[0x200];
+    char path[256];
+    int res, count, size;
+
+    memset(&dir, 0, sizeof(dir));
+    dd = sceIoDopen("ms0:/idstorage-dump");
+    if (dd < 0)
+    {
+        IdsCreateError("Cannot open ms0:/idstorage-dump.");
+    }
+
+    dcSetCancelMode(1);
+    count = 0;
+
+    while (sceIoDread(dd, &dir) > 0)
+    {
+        if (sscanf(dir.d_name, "0x%hX.bin", &leaf) != 1)
+        {
+            continue;
+        }
+
+        sprintf(path, "ms0:/idstorage-dump/0x%04X.bin", leaf);
+        fd = sceIoOpen(path, PSP_O_RDONLY, 0);
+        if (fd < 0)
+        {
+            continue;
+        }
+
+        size = sceIoRead(fd, buf, sizeof(buf));
+        sceIoClose(fd);
+        if (size != sizeof(buf))
+        {
+            sceIoClose(dd);
+            IdsCreateError("Invalid 512-byte leaf file: %s", dir.d_name);
+        }
+
+        res = dcIdStorageReadLeaf(leaf, big_buffer);
+        if (res < 0)
+        {
+            res = dcIdStorageCreateLeaf(leaf);
+            if (res < 0)
+            {
+                sceIoClose(dd);
+                IdsCreateError("Error 0x%08X creating leaf 0x%04X.", res, leaf);
+            }
+        }
+
+        res = dcIdStorageWriteLeaf(leaf, buf);
+        if (res < 0)
+        {
+            sceIoClose(dd);
+            IdsCreateError("Error 0x%08X restoring leaf 0x%04X.", res, leaf);
+        }
+
+        count++;
+    }
+
+    sceIoDclose(dd);
+    res = dcIdStorageFlush();
+    if (res < 0)
+    {
+        IdsCreateError("sceIdStorageFlush failed: 0x%08X.", res);
+    }
+
+    vlfGuiAddEventHandler(0, -1, IdStorageRestoreComplete, NULL);
+    return sceKernelExitDeleteThread(0);
+}
+
+int OnRestoreIdStorage(int enter)
+{
+    if (!enter)
+    {
+        return VLF_EV_RET_NOTHING;
+    }
+
+    if (vlfGuiMessageDialog("Restore IdStorage leaves from ms0:/idstorage-dump/?\n\nThis will overwrite existing leaves. Continue?",
+        VLF_MD_TYPE_NORMAL | VLF_MD_BUTTONS_YESNO | VLF_MD_INITIAL_CURSOR_NO) != VLF_MD_YES)
+    {
+        return VLF_EV_RET_NOTHING;
+    }
+
+    ClearProgress();
+    status = vlfGuiAddText(240, 100, "Restoring IdStorage leaves...");
+    vlfGuiSetTextAlignment(status, VLF_ALIGNMENT_CENTER);
+    progress_bar = vlfGuiAddProgressBar(136);
+    progress_text = vlfGuiAddText(240, 148, "0%");
+    vlfGuiSetTextAlignment(progress_text, VLF_ALIGNMENT_CENTER);
+
+    vlfGuiCancelBottomDialog();
+    vlfGuiCancelCentralMenu();
+
+    SceUID thid = sceKernelCreateThread("restoreidstorage_thread", restoreidstorage_thread, 0x18, 0x10000, 0, NULL);
+    if (thid >= 0)
+    {
+        sceKernelStartThread(thid, 0, NULL);
+    }
+
+    return VLF_EV_RET_REMOVE_HANDLERS | VLF_EV_RET_REMOVE_OBJECTS;
+}
+
+int dumpidstorage_thread(SceSize args, void *argp)
+{
+    u32 tachyon, baryon, pommel, mb;
+    u64 fuseid;
+    u8 setparam[8];
+    u16 leaf;
+    int i, j, count, res;
+    SceUID fd;
+    char path[128];
+    char manifest[1024];
+
+    dcGetHardwareInfo(&tachyon, &baryon, &pommel, &mb, &fuseid, NULL, NULL);
+    memset(setparam, 0, sizeof(setparam));
+    for (i = 0; i < 5; i++)
+    {
+        if (dcSysconReceiveSetParam(1, setparam) == 0)
+        {
+            break;
+        }
+    }
+
+    sceIoMkdir("ms0:/idstorage-dump", 0777);
+
+    count = 0;
+    for (leaf = 0x0004; leaf <= 0x000F; leaf++)
+    {
+        res = dcIdStorageReadLeaf(leaf, big_buffer);
+        if (res >= 0)
+        {
+            sprintf(path, "ms0:/idstorage-dump/0x%04X.bin", leaf);
+            fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+            if (fd >= 0)
+            {
+                sceIoWrite(fd, big_buffer, 0x200);
+                sceIoClose(fd);
+                count++;
+            }
+        }
+    }
+
+    for (leaf = 0x0010; leaf <= 0x0054; leaf++)
+    {
+        res = dcIdStorageReadLeaf(leaf, big_buffer);
+        if (res >= 0)
+        {
+            sprintf(path, "ms0:/idstorage-dump/0x%04X.bin", leaf);
+            fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+            if (fd >= 0)
+            {
+                sceIoWrite(fd, big_buffer, 0x200);
+                sceIoClose(fd);
+                count++;
+            }
+        }
+    }
+
+    for (leaf = 0x0100; leaf <= 0x0140; leaf++)
+    {
+        res = dcIdStorageReadLeaf(leaf, big_buffer);
+        if (res >= 0)
+        {
+            sprintf(path, "ms0:/idstorage-dump/0x%04X.bin", leaf);
+            fd = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+            if (fd >= 0)
+            {
+                sceIoWrite(fd, big_buffer, 0x200);
+                sceIoClose(fd);
+                count++;
+            }
+        }
+    }
+
+    j = sprintf(manifest,
+        "tachyon=0x%08lX\nbaryon=0x%08lX\npommel=0x%08lX\nmb=0x%08lX\n",
+        (unsigned long)tachyon, (unsigned long)baryon,
+        (unsigned long)pommel, (unsigned long)mb);
+    j += sprintf(manifest+j,
+        "fuseid=0x%08lX%08lX\nmodel=%d\nsetparam=",
+        (unsigned long)(u32)(fuseid >> 32),
+        (unsigned long)(u32)fuseid,
+        kuKernelGetModel());
+
+    for (i = 0; i < 8; i++)
+    {
+        j += sprintf(manifest+j, "%02X", setparam[i]);
+    }
+    j += sprintf(manifest+j, "\nleaf_count=%d\n", count);
+
+    fd = sceIoOpen("ms0:/idstorage-dump/manifest.txt", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (fd >= 0)
+    {
+        sceIoWrite(fd, manifest, j);
+        sceIoClose(fd);
+    }
+
+    vlfGuiAddEventHandler(0, -1, IdStorageDumpComplete, NULL);
+    return sceKernelExitDeleteThread(0);
+}
+
+int OnDumpIdStorage(int enter)
+{
+    if (!enter)
+    {
+        return VLF_EV_RET_NOTHING;
+    }
+
+    ClearProgress();
+    status = vlfGuiAddText(80, 100, "Dumping IdStorage...");
+    progress_bar = vlfGuiAddProgressBar(136);
+    progress_text = vlfGuiAddText(240, 148, "");
+
+    vlfGuiCancelBottomDialog();
+    vlfGuiCancelCentralMenu();
+
+    SceUID thid = sceKernelCreateThread("dumpidstorage_thread", dumpidstorage_thread, 0x18, 0x10000, 0, NULL);
+    if (thid >= 0)
+    {
+        sceKernelStartThread(thid, 0, NULL);
+    }
+    else
+    {
+        vlfGuiAddEventHandler(0, -1, IdStorageDumpComplete, NULL);
+    }
+
+    return VLF_EV_RET_REMOVE_HANDLERS | VLF_EV_RET_REMOVE_OBJECTS;
+}
+
 int OnIdStorageToolsSelect(int sel)
 {
     lastids_sel = sel;
@@ -1148,6 +1538,7 @@ int OnIdStorageToolsSelect(int sel)
         	
         	macrandom = 1;
         	selectedregion = 0;
+        	region_page = 0;
         	vlfGuiCancelCentralMenu();
         	vlfGuiCancelBottomDialog();
         	SelectRegionPage(1);
@@ -1158,6 +1549,7 @@ int OnIdStorageToolsSelect(int sel)
         case 1:
         	
         	selectedregion = 0;
+        	region_page = 0;
         	vlfGuiCancelCentralMenu();
         	vlfGuiCancelBottomDialog();
         	SelectRegionPage(0);
@@ -1171,6 +1563,25 @@ int OnIdStorageToolsSelect(int sel)
         	return VLF_EV_RET_NOTHING;
 
         break;
+
+        case 3:
+
+            if (vlfGuiMessageDialog("This will read IdStorage and write 512-byte leaf dumps to ms0:/idstorage-dump/. It does not modify IdStorage.\n\nContinue?",
+                VLF_MD_TYPE_NORMAL | VLF_MD_BUTTONS_YESNO | VLF_MD_INITIAL_CURSOR_NO) == VLF_MD_YES)
+            {
+                OnDumpIdStorage(1);
+            }
+            return VLF_EV_RET_NOTHING;
+
+        break;
+
+        case 4:
+
+            OnRestoreIdStorage(1);
+            return VLF_EV_RET_NOTHING;
+
+        break;
+
     }    
     
     return VLF_EV_RET_REMOVE_OBJECTS | VLF_EV_RET_REMOVE_HANDLERS;
@@ -1180,6 +1591,11 @@ int OnBackToNOFromIT(int enter)
 {
     if (!enter)
     {
+        if (status >= 0)
+        {
+            vlfGuiRemoveText(status);
+            status = -1;
+        }
         vlfGuiCancelCentralMenu();
         vlfGuiCancelBottomDialog();
         NandOperationsMenu(3);		
@@ -1194,10 +1610,12 @@ void IdStorageMenu(int sel)
     {
         "Create New IdStorage",
         "Change region",
-        "Fix MAC address"		
+        "Fix MAC address",
+        "Dump IdStorage",
+        "Restore IdStorage"
     };
 
-    vlfGuiCentralMenu(3, items, sel, OnIdStorageToolsSelect, 0, -6);
+    vlfGuiCentralMenu(5, items, sel, OnIdStorageToolsSelect, 0, -6);
     vlfGuiBottomDialog(VLF_DI_BACK, VLF_DI_ENTER, 1, 0, VLF_DEFAULT, OnBackToNOFromIT);
 }
 

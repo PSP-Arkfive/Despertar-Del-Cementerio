@@ -1,4 +1,5 @@
 PSPSDK=$(shell psp-config --pspsdk-path)
+PSPDEV=$(shell psp-config --pspdev-path)
 
 
 TARGET = resurrection
@@ -14,12 +15,13 @@ CFLAGS = -std=c99 -O2 -G0 -Wall -fshort-wchar -fno-pic -mno-check-zero-division
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti
 ASFLAGS = $(CFLAGS) -c
 
-LIBDIR = $(CFWSDK)/libs
+LIBDIR = $(PSPDEV)/psp/sdk/lib
 LDFLAGS = -nostdlib
 LIBS = -lm -lgcc -lpspuser -lpsprtc -lpspreg -lpspwlan -lpsppower \
 	-lvlfgui -lvlfgu -lvlfutils -lvlflibc \
 	-lpspsystemctrl_user -lpspkubridge \
-	-lpspdcman -lpspdecrypt -lpspiplupdate -lidsregeneration -lpspmodinfo
+	-lpspdcman -lpspdecrypt -lpspiplupdate -lidsregeneration -lpspmodinfo \
+	-lpspsdk -lpsploadcore_kernel_660 -lpspkernel
 
 PSP_FW_VERSION = 661
 PRX_EXPORTS = exports.exp

@@ -15,9 +15,11 @@ LIBS_URL = https://github.com/pspdev/psp-dynamic-libraries/releases/download/lat
 TIMEMACHINE_ARCHIVE = $(RESOURCE_DIR)/TimeMachine.zip
 TIMEMACHINE_URL = https://github.com/PSP-Arkfive/TimeMachine/releases/download/latest/TM.zip
 TIMEMACHINE_PACKAGE = $(RESOURCE_DIR)/TM.PKG
+LOCAL_IDSREGENERATION_PRX = $(PSPDEV)/psp/sdk/lib/idsregeneration.prx
 
 
 all: resources btcnf dc
+	@if [ -f "$(LOCAL_IDSREGENERATION_PRX)" ]; then cp "$(LOCAL_IDSREGENERATION_PRX)" "$(LIBS_DIR)/idsregeneration.prx"; fi
 	mkdir -p dist/DC10
 	$(PYTHON) $(BUILDTOOLS)/pack/pack.py -p dist/DC10/DC10.ARK packlist.txt -s
 	cp Installer/EBOOT.PBP dist/DC10/

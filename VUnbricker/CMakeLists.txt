@@ -36,4 +36,7 @@ target_link_libraries(resurrection PRIVATE
    pspnet
    pspnet_apctl
    pspmodinfo
+   pspsdk
+   psploadcore_kernel_660
+   pspkernel
 )

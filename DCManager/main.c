@@ -13,6 +13,7 @@
 #include <pspdisplay_kernel.h>
 #include <pspsysreg.h>
 #include <pspthreadman_kernel.h>
+#include <psplflash_fatfmt.h>
 
 #include <cfwmacros.h>
 #include <systemctrl.h>
@@ -377,7 +378,7 @@ int dcEraseNandBlock(u32 page)
     return res;
 }
 
-int    sceLflashFatfmtStartFatfmt(int argc, char *argv[]);
+//int    sceLflashFatfmtStartFatfmt(int argc, char *argv[]);
 int pspLflashFdiskStartFdisk(int argc, char *argv[]);
 
 int dcLflashStartFatfmt(int argc, char *argv[])
