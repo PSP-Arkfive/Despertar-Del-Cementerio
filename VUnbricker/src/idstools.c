@@ -388,11 +388,6 @@ int idscreate_thread(SceSize args, void *argp)
 
     dcGetHardwareInfo(&tachyon, &baryon, &pommel, &mb, &fuseid, NULL, NULL);
 
-    if (IS_06G(baryon))
-    {
-        IdsCreateError("Unsupported motherboard.");
-    }
-    
     region = GetSelectedRegionCode();
 
     dcSetCancelMode(1);    
@@ -1119,11 +1114,6 @@ int changereg_thread(SceSize args, void *argp)
 
     dcGetHardwareInfo(&tachyon, &baryon, &pommel, &mb, &fuseid, NULL, NULL);
 
-    if (IS_06G(baryon))
-    {
-        ChangeRegionExitMessage(1, "Unsupported motherboard.");
-    }
-    
     region = GetSelectedRegionCode();
 
     dcSetCancelMode(1);    

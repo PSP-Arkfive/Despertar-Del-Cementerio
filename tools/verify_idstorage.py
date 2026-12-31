@@ -73,6 +73,7 @@ def candidate_list(region, mi):
         ("EU_3_PLATA", "predata_EU_3_PLATA", "mi_EU_3_PLATA"),
         ("JAP_3_0DA18D0F", "predata_JAP_3_0DA18D0F", "mi_JAP_3_0DA18D0F"),
         ("AM_3_8D561422", "predata_AM_3_8D561422", "mi_AM_3_8D561422"),
+        ("AM_3_A78FF5340C1D", "predata_AM_3_A78FF5340C1D", "mi_AM_3_A78FF5340C1D"),
         ("EU_3_1B478E18", "predata_EU_3_1B478E18", "mi_EU_3_1B478E18"),
         ("KR_3_8453672A8817", "predata_KR_3_8453672A8817", "mi_KR_3_8453672A8817"),
         ("OC_3_9B76B2318809", "predata_OC_3_9B76B2318809", "mi_OC_3_9B76B2318809"),
