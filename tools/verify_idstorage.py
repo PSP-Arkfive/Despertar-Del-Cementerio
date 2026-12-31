@@ -77,6 +77,7 @@ def candidate_list(region, mi):
         ("KR_3_8453672A8817", "predata_KR_3_8453672A8817", "mi_KR_3_8453672A8817"),
         ("OC_3_9B76B2318809", "predata_OC_3_9B76B2318809", "mi_OC_3_9B76B2318809"),
         ("HK_3_26C2F515A614", "predata_HK_3_26C2F515A614", "mi_HK_3_26C2F515A614"),
+        ("HK_3_290B4B149F0C", "predata_HK_3_290B4B149F0C", "mi_HK_3_290B4B149F0C"),
     ]
     return [(name, region[pn], mi[mn]) for name, pn, mn in pairs]
 
@@ -177,7 +178,7 @@ def fuse_candidates(path):
     ids = []
     for file in files:
         if file.is_file():
-            found = re.findall(r"0x([0-9A-Fa-f]{10,16})\b", file.read_text(errors="ignore"))
+            found = re.findall(r"0[xX]([0-9A-Fa-f]{10,16})\b", file.read_text(errors="ignore"))
             ids += [int(value, 16) for value in found]
     return list(dict.fromkeys(ids))
 

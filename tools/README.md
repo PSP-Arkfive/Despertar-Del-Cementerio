@@ -36,6 +36,8 @@ one is never used. You can also pass one with `--fuseid`.
 - **UMD** is leaves `0x100`-`0x107` and `0x120`-`0x127`. `16/16` means a 1:1 regen.
 - **ALL LEAVES** also counts per-unit data such as calibration and hardware
   settings, so it is normally short of the total even when UMD is exact.
+- On PSP Go, DC10 writes leaves `0x48` and `0x200`-`0x241` itself, so the check
+  reports them as `NOT_GENERATED`.
 - A unit's UMD leaves only match if the library holds that unit's own data.
   A low number on another unit of the same board is expected.
 

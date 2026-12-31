@@ -137,8 +137,6 @@ static void GetHardwareInfo()
 
         case 0x00720000: mb = TA_091; break;
 
-        case 0x00800000: mb = TA_094; break;
-
         case 0x00810000:
         	switch(baryon)
         	{
@@ -151,6 +149,8 @@ static void GetHardwareInfo()
         			break;
         		case 0x002E4000: mb = TA_095v1; break;
         		case 0x012E4000: mb = TA_095v3; break;
+        		case 0x00323100:
+        		case 0x00324000: mb = TA_094; break;
         	}
         	break;
 
