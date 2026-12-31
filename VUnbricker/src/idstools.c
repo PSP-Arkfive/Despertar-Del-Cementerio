@@ -56,7 +56,7 @@ static u32 GetSelectedRegionCode(void)
         case 4: return 7;  // United Kingdom
         case 5: return 8;  // Latin America
         case 6: return 9;  // Oceania/Australia
-        case 7: return 10; // China (DVD Region 6)
+        case 7: return 10; // China/Hong Kong
         case 8: return 12; // Russia
         default: return 5;
     }
@@ -874,7 +874,7 @@ void PreCreateIdsPage()
         "United Kingdom",
         "Latin America",
         "Oceania/Australia",
-        "China (DVD Region 6)",
+        "China/Hong Kong",
         "Russia"
     };
 
@@ -1265,7 +1265,7 @@ void SelectRegionPage(int nextpage)
     if (region_page != 0 && region_page != 1)
         region_page = 0;
     char *page1[] = {"Europe", "Japan", "America", "Korea", "United Kingdom"};
-    char *page2[] = {"Latin America", "Oceania/Australia", "China (DVD 6)", "Russia (DVD 5)"};
+    char *page2[] = {"Latin America", "Oceania/Australia", "China/Hong Kong", "Russia"};
 
     selectreg_text = vlfGuiAddText(240, 60, "Select a region.");
     vlfGuiSetTextAlignment(selectreg_text, VLF_ALIGNMENT_CENTER);
