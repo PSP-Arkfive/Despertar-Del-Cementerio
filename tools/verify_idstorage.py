@@ -77,7 +77,7 @@ def candidate_list(region, mi):
         ("KR_3_8453672A8817", "predata_KR_3_8453672A8817", "mi_KR_3_8453672A8817"),
         ("OC_3_9B76B2318809", "predata_OC_3_9B76B2318809", "mi_OC_3_9B76B2318809"),
         ("HK_3_26C2F515A614", "predata_HK_3_26C2F515A614", "mi_HK_3_26C2F515A614"),
-        ("HK_3_290B4B149F0C", "predata_HK_3_290B4B149F0C", "mi_HK_3_290B4B149F0C"),
+        ("CN_3_290B4B149F0C", "predata_CN_3_290B4B149F0C", "mi_CN_3_290B4B149F0C"),
     ]
     return [(name, region[pn], mi[mn]) for name, pn, mn in pairs]
 
